@@ -18,7 +18,7 @@ class Game
         int Lives;
         int score;
         int HighScore;
-        Music Music,EntryMusic;
+        ::Music Music,EntryMusic;
     private:
         void DeleteInactiveLasers();
         vector<Obstacle> CreateObstacles();
@@ -33,7 +33,7 @@ class Game
         vector <Laser> AlienLasers;
         constexpr static float AlienLaserShootTimer = 0.35f;
         float TimeLastLaserShootByAlien;
-        MysteryShip MysteryShip;
+        ::MysteryShip MysteryShip;
         float TimeLastMysteryShipSpawn;
         float MysteryShipSpawnTimer;
         void CheckForCollision();

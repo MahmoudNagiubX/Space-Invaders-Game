@@ -72,6 +72,14 @@ Each part of the game is its own class in [`Space Invaders/src`](Space%20Invader
 
 ## Getting started
 
+### Play on Windows
+
+1. Download the ZIP from the [latest release](https://github.com/MahmoudNagiubX/Space-Invaders-Game/releases/latest).
+2. Extract the whole ZIP.
+3. Run `SpaceInvaders.exe`. Keep it next to the other files in the folder.
+
+### Build from source
+
 You need a C++14 compiler and **raylib 5.5**. raylib 5.0 doesn't compile this code, because one drawing function changed.
 
 ```bash
@@ -84,7 +92,7 @@ On Linux, link with `-lraylib -lGL -lm -lpthread -ldl -lrt -lX11` instead. Run i
 
 ## Limitations
 
-- There is no packaged download. The project includes music tracks named after well-known films, and those need to be replaced with free music first.
+- The download has no background music. The two tracks in this repository are named after well-known films, so they need to be replaced with free music first.
 - There is one level.
 - There are no automated tests.
 

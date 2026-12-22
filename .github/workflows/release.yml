@@ -1,150 +1,137 @@
-# Packages the existing Windows build and publishes it as a GitHub Release.
-name: Publish Windows Demo
+# Builds the Windows version from source. Pull requests only check that it builds.
+# Running it by hand from the Actions tab also publishes a GitHub release.
+name: Windows build
 
 on:
+  pull_request:
   workflow_dispatch:
     inputs:
       version:
-        description: Release tag using semantic versioning, for example v1.1.0
+        description: Release tag, for example v1.0.0
         required: true
         default: v1.0.0
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  RAYLIB: raylib-5.5_win64_mingw-w64
+  PACKAGE: Space-Invaders-Windows
 
 jobs:
-  package-and-release:
-    name: Package and publish Windows demo
-    runs-on: ubuntu-latest
-
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Resolve release version
-        id: version
-        shell: bash
+      - name: Download raylib
         run: |
-          set -euo pipefail
-          VERSION="${{ inputs.version }}"
+          curl -fsSLO "https://github.com/raysan5/raylib/releases/download/5.5/$RAYLIB.zip"
+          unzip -q "$RAYLIB.zip" -d "$RUNNER_TEMP"
 
-          if [[ ! "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Version must use semantic versioning, for example v1.1.0."
-            exit 1
-          fi
-
-          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Build portable Windows package
-        id: package
-        shell: bash
+      - name: Compile
         run: |
-          set -euo pipefail
+          RL="$(cygpath -m "$RUNNER_TEMP")/$RAYLIB"
+          mkdir -p "$PACKAGE"
+          OUT="$PWD/$PACKAGE/SpaceInvaders.exe"
+          cd "Space Invaders"
+          g++ -std=c++14 -O2 src/main.cpp src/Game.cpp src/SpaceShip.cpp src/Alien.cpp src/Laser.cpp src/Obastacle.cpp src/Shield.cpp src/MysteryShip.cpp -o "$OUT" -I"$RL/include" -L"$RL/lib" -lraylib -lopengl32 -lgdi32 -lwinmm -static -mwindows
 
-          VERSION="${{ steps.version.outputs.value }}"
-          GAME_DIR="Space Invaders"
-          PACKAGE_DIR="Space-Invaders-Windows-$VERSION"
-          ASSET_NAME="$PACKAGE_DIR.zip"
+      - name: Add the files the game needs
+        run: |
+          mkdir -p "$PACKAGE/Graphics" "$PACKAGE/Sounds"
+          cp "Space Invaders/Graphics/"{AlienOne1,AlienTwo2,AlienThree2,Ship1,heart,mystery,spacebackground}.png "$PACKAGE/Graphics/"
+          # The two music tracks are named after films, so they stay out of the download.
+          cp "Space Invaders/Sounds/"{laser,explosion}.ogg "$PACKAGE/Sounds/"
+          cp -R "Space Invaders/Font" "$PACKAGE/Font"
+          printf '0\n' > "$PACKAGE/highscore.txt"
+          cp "$RUNNER_TEMP/$RAYLIB/LICENSE" "$PACKAGE/raylib-LICENSE.txt"
+          cat > "$PACKAGE/README.txt" <<'EOF'
+          SPACE INVADERS
 
-          if [ -f "$GAME_DIR/main.exe" ]; then
-            EXECUTABLE="$GAME_DIR/main.exe"
-          elif [ -f "$GAME_DIR/SpaceShip.exe" ]; then
-            EXECUTABLE="$GAME_DIR/SpaceShip.exe"
-          else
-            echo "No Windows executable was found in $GAME_DIR."
-            exit 1
-          fi
+          Run SpaceInvaders.exe and keep it next to the other files in this folder.
 
-          test -d "$GAME_DIR/Graphics"
-          test -d "$GAME_DIR/Sounds"
-          test -d "$GAME_DIR/Font"
+          Arrow keys  Move
+          Space       Fire
+          Enter       Play again after winning or losing
+          Esc         Close the game
 
-          mkdir -p "$PACKAGE_DIR"
-          cp "$EXECUTABLE" "$PACKAGE_DIR/SpaceInvaders.exe"
-          cp -R "$GAME_DIR/Graphics" "$PACKAGE_DIR/Graphics"
-          cp -R "$GAME_DIR/Sounds" "$PACKAGE_DIR/Sounds"
-          cp -R "$GAME_DIR/Font" "$PACKAGE_DIR/Font"
-
-          printf '0\n' > "$PACKAGE_DIR/highscore.txt"
-          find "$GAME_DIR" -maxdepth 1 -type f -iname '*.dll' -exec cp {} "$PACKAGE_DIR/" \;
-
-          cat > "$PACKAGE_DIR/README.txt" <<'EOF'
-          SPACE INVADERS — WINDOWS DEMO
-
-          How to run:
-          1. Extract the complete ZIP archive.
-          2. Keep SpaceInvaders.exe, the Graphics, Sounds, and Font folders,
-             highscore.txt, and any included DLL files together.
-          3. Run SpaceInvaders.exe.
-
-          Controls:
-          Left Arrow   Move left
-          Right Arrow  Move right
-          Up Arrow     Move up
-          Down Arrow   Move down
-          Space        Fire laser
-          Enter        Restart after winning or losing
-          Escape       Close the game
-
-          This is an educational portfolio demo built with C++14 and raylib.
-
-          Repository:
           https://github.com/MahmoudNagiubX/Space-Invaders-Game
           EOF
 
-          zip -r "$ASSET_NAME" "$PACKAGE_DIR"
-          echo "asset=$ASSET_NAME" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare release notes
-        shell: bash
+      - name: Start the game and check that it keeps running
+        shell: pwsh
         run: |
-          set -euo pipefail
-          VERSION="${{ steps.version.outputs.value }}"
+          # The runner has no graphics card, so a copy of the game uses Mesa's software renderer.
+          $mesa = "24.3.4"
+          curl.exe -fsSLo mesa.7z "https://github.com/pal1000/mesa-dist-win/releases/download/$mesa/mesa3d-$mesa-release-mingw.7z"
+          7z x mesa.7z -omesa | Out-Null
+          Copy-Item $env:PACKAGE smoke -Recurse
+          Copy-Item mesa/x64/*.dll smoke
+          $env:GALLIUM_DRIVER = "llvmpipe"
+          $game = Start-Process "smoke/SpaceInvaders.exe" -WorkingDirectory smoke -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $size = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $shot = New-Object System.Drawing.Bitmap $size.Width, $size.Height
+          [System.Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $shot.Size)
+          $shot.Save("$PWD/screen.png")
+          if ($game.HasExited) { throw "The game closed with code $($game.ExitCode)" }
+          Stop-Process -Id $game.Id
 
-          cat > release-notes.md <<EOF
-          ## Space Invaders $VERSION — Windows Demo
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshot
+          path: screen.png
 
-          A playable Windows build of the Space Invaders-inspired arcade project developed with **C++14** and **raylib 5.0**.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Space-Invaders-Windows
+          path: Space-Invaders-Windows
+          if-no-files-found: error
 
-          ### Included
-          - Four-direction spaceship movement and laser firing
-          - A 75-alien formation with three scoring tiers
-          - Randomized enemy fire and a timed mystery ship
-          - Destructible shields, three lives, win/game-over states, and restart flow
-          - Persistent local high-score storage
-          - Required graphics, sounds, font files, and available runtime DLLs
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the version
+        run: '[[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
 
-          ### Run the game
-          1. Download the attached ZIP file.
-          2. Extract the complete archive.
-          3. Run \`SpaceInvaders.exe\`.
+      - uses: actions/download-artifact@v4
+        with:
+          name: Space-Invaders-Windows
+          path: Space-Invaders-Windows
 
-          Keep the executable, resource folders, \`highscore.txt\`, and DLL files together.
+      - name: Publish
+        run: |
+          zip -qr "Space-Invaders-Windows-$VERSION.zip" Space-Invaders-Windows
+          cat > notes.md <<'EOF'
+          The first packaged version of Space Invaders, for 64-bit Windows. It has 75 aliens, four breakable shields, a mystery ship and a saved high score.
 
-          > Educational portfolio demo. Review the repository's asset and license notes before redistributing it.
+          ### Play it
+
+          1. Download the ZIP file below.
+          2. Extract the whole ZIP.
+          3. Run `SpaceInvaders.exe`. Keep it next to the other files in the folder.
+
+          Windows may show a warning the first time, because the file is not signed.
+
+          | Key | Action |
+          | :--- | :--- |
+          | Arrow keys | Move |
+          | `Space` | Fire |
+          | `Enter` | Play again after winning or losing |
+          | `Esc` | Close the game |
+
+          The download has sound effects but no background music.
           EOF
-
-      - name: Create or update GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          VERSION="${{ steps.version.outputs.value }}"
-          ASSET="${{ steps.package.outputs.asset }}"
-          TITLE="Space Invaders $VERSION — Windows Demo"
-
-          if gh release view "$VERSION" >/dev/null 2>&1; then
-            gh release upload "$VERSION" "$ASSET" --clobber
-            gh release edit "$VERSION" \
-              --title "$TITLE" \
-              --notes-file release-notes.md \
-              --latest
-          else
-            gh release create "$VERSION" "$ASSET" \
-              --target "$GITHUB_SHA" \
-              --title "$TITLE" \
-              --notes-file release-notes.md \
-              --latest
-          fi
+          gh release create "$VERSION" "Space-Invaders-Windows-$VERSION.zip" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Space Invaders $VERSION" --notes-file notes.md

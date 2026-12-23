@@ -22,6 +22,13 @@
 
 This is my version of the arcade classic, written in object-oriented C++ with raylib. Three lives, five rows of fifteen aliens, and they shoot back.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/animated/battle-dark.svg" />
+    <img src="docs/animated/battle-light.svg" alt="A ship shoots three aliens while one shield loses blocks and the mystery ship flies past." width="100%" />
+  </picture>
+</p>
+
 ## Features
 
 | Feature | What it does |
